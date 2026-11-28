@@ -1,0 +1,772 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>BBF - BIG BOY'S FASHION POS</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<style>
+  :root {
+    --bg: #0f172a;
+    --card: #1e293b;
+    --border: #334155;
+    --text: #f8fafc;
+    --muted: #94a3b8;
+    --primary: #2563eb;
+    --success: #16a34a;
+    --danger: #dc2626;
+    --amber: #d97706;
+  }
+  * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+  body { margin: 0; background: var(--bg); color: var(--text); padding-bottom: 80px; }
+  header {
+    background: #020617; padding: 12px 14px; border-bottom: 1px solid var(--border);
+    display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 20;
+  }
+  .brand h1 { margin: 0; font-size: 16px; letter-spacing: 0.4px; }
+  .brand small { color: var(--muted); font-size: 11px; }
+  .mode-btn {
+    background: var(--card); color: var(--text); border: 1px solid var(--border);
+    padding: 6px 10px; border-radius: 8px; font-size: 12px; font-weight: 600;
+  }
+  .tabs {
+    display: flex; gap: 6px; padding: 10px 12px; background: #0b1222;
+    overflow-x: auto; border-bottom: 1px solid var(--border);
+  }
+  .tab {
+    background: var(--card); color: var(--muted); border: 1px solid var(--border);
+    padding: 8px 12px; border-radius: 8px; font-size: 13px; font-weight: 600; white-space: nowrap;
+  }
+  .tab.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+  .container { padding: 12px; max-width: 720px; margin: auto; }
+  .card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+    padding: 12px; margin-bottom: 12px;
+  }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  input, select {
+    background: #0f172a; color: var(--text); border: 1px solid var(--border);
+    padding: 9px 10px; border-radius: 8px; font-size: 14px; width: 100%;
+  }
+  button {
+    border: none; border-radius: 8px; padding: 10px 12px; font-size: 13px;
+    font-weight: 600; cursor: pointer; color: #fff; background: var(--primary);
+  }
+  button.green { background: var(--success); }
+  button.red { background: var(--danger); }
+  button.amber { background: var(--amber); }
+  button.slate { background: #334155; }
+  .item-row {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 8px 0; border-bottom: 1px solid var(--border);
+  }
+  .item-row:last-child { border-bottom: none; }
+  .badge {
+    font-size: 11px; padding: 2px 7px; border-radius: 99px; background: #334155; color: #e2e8f0;
+  }
+  .badge-ret { background: #991b1b; color: #fecaca; }
+  .hidden { display: none !important; }
+  .total-box {
+    background: #020617; padding: 10px; border-radius: 10px; border: 1px solid var(--border);
+  }
+  .total-line { display: flex; justify-content: space-between; margin: 4px 0; font-size: 14px; }
+  .grand { font-size: 18px; font-weight: 800; color: #38bdf8; border-top: 1px dashed var(--border); padding-top: 6px; }
+
+  /* 80mm Receipt Preview & Print Styling */
+  #receipt-wrapper {
+    background: #fff; color: #000; width: 100%; max-width: 300px; margin: 10px auto;
+    padding: 12px; border-radius: 6px; font-family: 'Courier New', monospace; font-size: 12px;
+  }
+  #receipt-wrapper h2 { margin: 0; font-size: 15px; text-align: center; }
+  #receipt-wrapper p { margin: 2px 0; font-size: 11px; }
+  .rc-center { text-align: center; }
+  .rc-line { border-top: 1px dashed #000; margin: 6px 0; }
+  .rc-flex { display: flex; justify-content: space-between; align-items: center; }
+  .rc-bill-bar-row {
+    display: flex; justify-content: space-between; align-items: center; gap: 6px; margin: 3px 0;
+  }
+  #bill-barcode-svg { max-width: 145px; height: 34px; display: block; }
+  #qr-print-box { display: flex; flex-direction: column; align-items: center; margin-top: 8px; }
+  #qr-canvas { margin: 4px auto; }
+
+  @media print {
+    body * { visibility: hidden; }
+    #receipt-wrapper, #receipt-wrapper * { visibility: visible; }
+    #receipt-wrapper {
+      position: fixed; left: 0; top: 0; width: 78mm; max-width: 78mm;
+      margin: 0; padding: 2mm; box-shadow: none;
+    }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <h1>BBF - BIG BOY'S FASHION</h1>
+    <small id="mode-label">Mode: Staff • Prayagraj</small>
+  </div>
+  <button class="mode-btn" onclick="toggleMode()">Switch Mode</button>
+</header>
+
+<div class="tabs">
+  <button class="tab active" onclick="showTab('billing', this)">Billing POS</button>
+  <button class="tab" onclick="showTab('stock', this)">Stock & Barcode</button>
+  <button class="tab" onclick="showTab('sales', this)">Sales & Return</button>
+  <button class="tab owner-only hidden" onclick="showTab('settings', this)">Printer & Settings</button>
+</div>
+
+<div class="container">
+  <!-- BILLING TAB -->
+  <div id="tab-billing">
+    <div class="card">
+      <div class="row" style="margin-bottom:8px;">
+        <input id="scan-input" placeholder="Scan Item OR Bill Barcode (BBF-1001) for Return..." onkeydown="if(event.key==='Enter') addByCode()" style="flex:1;" />
+        <button class="amber" onclick="startScanner('billing')">Scan</button>
+        <button onclick="addByCode()">Add</button>
+      </div>
+      <div id="scanner-box-billing" class="hidden" style="margin-bottom:8px;">
+        <div id="reader-billing" style="width:100%;"></div>
+        <button class="red" style="width:100%; margin-top:6px;" onclick="stopScanner()">Close Camera</button>
+      </div>
+      <div id="quick-items" class="row" style="gap:6px;"></div>
+    </div>
+
+    <div class="card">
+      <div class="row" style="justify-content:space-between; margin-bottom:6px;">
+        <div style="font-weight:700;">Cart Items <span id="return-tag" class="badge badge-ret hidden">RETURN / EXCHANGE</span></div>
+        <button class="red" style="padding:4px 8px; font-size:11px;" onclick="clearCart()">Clear</button>
+      </div>
+      <div id="cart-list"><small style="color:var(--muted);">Cart is empty</small></div>
+    </div>
+
+    <div class="card">
+      <div class="row" style="margin-bottom:8px;">
+        <input id="cust-name" placeholder="Customer Name (Optional)" style="flex:1;" />
+        <input id="cust-phone" placeholder="WhatsApp Mobile (10 digit)" type="tel" style="flex:1;" />
+      </div>
+      <div class="row" style="margin-bottom:8px;">
+        <select id="gst-mode" onchange="renderCart()" style="flex:1;">
+          <option value="0">Non-GST Bill (0%)</option>
+          <option value="5">GST 5% Included</option>
+          <option value="12">GST 12% Included</option>
+        </select>
+        <select id="pay-mode" onchange="onPayModeChange()" style="flex:1;">
+          <option value="CASH">CASH (Opens Drawer, No QR)</option>
+          <option value="UPI">UPI (Exact Amount QR)</option>
+          <option value="SPLIT">SPLIT (Cash + UPI QR)</option>
+          <option value="UDHAAR">UDHAAR / KHATA</option>
+        </select>
+      </div>
+      <div id="split-box" class="row hidden" style="margin-bottom:8px;">
+        <input id="split-cash" type="number" placeholder="Cash Paid ₹" oninput="renderCart()" style="flex:1;" />
+        <input id="split-upi" type="number" placeholder="UPI QR Amount ₹" readonly style="flex:1;" />
+      </div>
+
+      <div class="total-box" style="margin-bottom:10px;">
+        <div class="total-line"><span>Subtotal:</span><span id="sub-amt">₹0.00</span></div>
+        <div class="total-line"><span>GST:</span><span id="gst-amt">₹0.00</span></div>
+        <div class="total-line grand"><span id="grand-label">GRAND TOTAL:</span><span id="grand-amt">₹0.00</span></div>
+      </div>
+
+      <div class="row">
+        <button class="green" style="flex:2;" onclick="completeAndPrint()">Print + Drawer</button>
+        <button class="slate" style="flex:1;" onclick="openCashDrawerOnly()">Open Drawer</button>
+        <button class="amber" style="flex:1;" onclick="shareWhatsApp()">WhatsApp</button>
+      </div>
+    </div>
+
+    <!-- LIVE 80MM THERMAL RECEIPT -->
+    <div id="receipt-wrapper">
+      <h2>BBF - BIG BOY'S FASHION</h2>
+      <p class="rc-center">Chhota Baghada, Prayagraj, UP 211002</p>
+      <p class="rc-center">Mob: 7380792557</p>
+      <p class="rc-center" id="rc-gstin">GSTIN: 09AABCB1234F1Z5</p>
+      <p class="rc-center"><strong id="rc-title">TAX INVOICE</strong></p>
+      <div class="rc-line"></div>
+      <div class="rc-bill-bar-row">
+        <div>
+          <div>Bill: <strong id="rc-billno">BBF-1001</strong></div>
+          <div style="font-size:10px;">Pay: <strong id="rc-pay">CASH</strong></div>
+        </div>
+        <svg id="bill-barcode-svg"></svg>
+      </div>
+      <div class="rc-flex"><span>Date: <span id="rc-date"></span></span></div>
+      <div class="rc-flex"><span>Cust: <span id="rc-cust">Walk-in</span></span></div>
+      <div class="rc-line"></div>
+      <div id="rc-items"></div>
+      <div class="rc-line"></div>
+      <div class="rc-flex"><span>Subtotal:</span><span id="rc-sub">₹0.00</span></div>
+      <div class="rc-flex"><span>GST:</span><span id="rc-gst">₹0.00</span></div>
+      <div class="rc-flex" style="font-size:14px; font-weight:bold;"><span id="rc-grand-lbl">GRAND TOTAL:</span><span id="rc-grand">₹0.00</span></div>
+      <div id="qr-print-box" class="hidden">
+        <div class="rc-line" style="width:100%;"></div>
+        <p class="rc-center"><strong id="qr-amt-label">PAY EXACT: ₹0.00</strong></p>
+        <div id="qr-canvas"></div>
+      </div>
+      <div class="rc-line"></div>
+      <p class="rc-center">Thank You! Visit Again</p>
+      <p class="rc-center">Exchange within 7 days with bill barcode</p>
+    </div>
+  </div>
+
+  <!-- STOCK TAB -->
+  <div id="tab-stock" class="hidden">
+    <div class="card">
+      <div style="font-weight:700; margin-bottom:8px;">Add / Update Garment Stock</div>
+      <div class="row" style="margin-bottom:8px;">
+        <input id="stk-code" placeholder="Barcode (e.g. BBF101)" style="flex:1;" />
+        <button class="amber" onclick="startScanner('stock')">Scan</button>
+      </div>
+      <div id="scanner-box-stock" class="hidden" style="margin-bottom:8px;">
+        <div id="reader-stock" style="width:100%;"></div>
+        <button class="red" style="width:100%; margin-top:6px;" onclick="stopScanner()">Close Camera</button>
+      </div>
+      <div class="row" style="margin-bottom:8px;">
+        <input id="stk-name" placeholder="Item Name (e.g. Cargo Jeans 32)" style="flex:2;" />
+        <input id="stk-price" type="number" placeholder="Price ₹" style="flex:1;" />
+        <input id="stk-qty" type="number" placeholder="Qty" style="flex:1;" />
+      </div>
+      <button class="green" style="width:100%;" onclick="saveStockItem()">Save Item</button>
+    </div>
+    <div class="card">
+      <div style="font-weight:700; margin-bottom:6px;">Current Inventory</div>
+      <div id="stock-list"></div>
+    </div>
+  </div>
+
+  <!-- SALES & RETURN TAB -->
+  <div id="tab-sales" class="hidden">
+    <div class="card">
+      <div style="font-weight:700; margin-bottom:6px;">Recent Bills (Tap Return to load into Cart)</div>
+      <div id="sales-list"><small style="color:var(--muted);">No bills yet</small></div>
+    </div>
+  </div>
+
+  <!-- SETTINGS TAB (OWNER) -->
+  <div id="tab-settings" class="hidden">
+    <div class="card">
+      <div style="font-weight:700; margin-bottom:8px;">Printer & UPI Configuration</div>
+      <label style="font-size:12px; color:var(--muted);">Printer Connection Mode</label>
+      <select id="set-print-mode" style="margin-bottom:8px;" onchange="saveSettings()">
+        <option value="AUTO">Auto (Wi-Fi IP 9100 -> USB OTG -> System Print)</option>
+        <option value="WIFI">Wi-Fi Thermal Printer (TCP Port 9100)</option>
+        <option value="USB">USB / OTG Direct Thermal Printer</option>
+      </select>
+      <label style="font-size:12px; color:var(--muted);">Thermal Printer Wi-Fi IP Address</label>
+      <input id="set-printer-ip" value="192.168.1.87" style="margin-bottom:8px;" onchange="saveSettings()" />
+      <label style="font-size:12px; color:var(--muted);">Merchant UPI ID (HDFC)</label>
+      <input id="set-upi-id" value="Vyapar.173291080735@hdfcbank" style="margin-bottom:8px;" onchange="saveSettings()" />
+      <button class="green" style="width:100%;" onclick="saveSettings()">Save Settings</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const DEFAULT_UPI = "Vyapar.173291080735@hdfcbank";
+const MERCHANT_NAME = "BBF BIG BOYS FASHION";
+let isOwner = false;
+let html5Qr = null;
+let activeReturnRef = null;
+
+let inventory = JSON.parse(localStorage.getItem("bbf_inv") || "null") || [
+  { code: "BBF101", name: "Slim Fit Twill Shirt (L)", price: 799, qty: 20 },
+  { code: "BBF102", name: "Baggy Cargo Jeans (32)", price: 1299, qty: 15 },
+  { code: "BBF103", name: "Oversized Graphic Tee (M)", price: 549, qty: 30 },
+  { code: "BBF104", name: "Denim Jacket Blue (XL)", price: 1699, qty: 10 }
+];
+let sales = JSON.parse(localStorage.getItem("bbf_sales") || "[]");
+let billSeq = parseInt(localStorage.getItem("bbf_bill_seq") || "1001", 10);
+let settings = JSON.parse(localStorage.getItem("bbf_settings") || "null") || {
+  printMode: "AUTO",
+  printerIp: "192.168.1.87",
+  upiId: DEFAULT_UPI
+};
+let cart = [];
+
+function saveAll() {
+  localStorage.setItem("bbf_inv", JSON.stringify(inventory));
+  localStorage.setItem("bbf_sales", JSON.stringify(sales));
+  localStorage.setItem("bbf_bill_seq", String(billSeq));
+  localStorage.setItem("bbf_settings", JSON.stringify(settings));
+}
+
+function toggleMode() {
+  if (!isOwner) {
+    const pin = prompt("Enter Owner PIN (Default: 1234):");
+    if (pin !== "1234") { alert("Wrong PIN"); return; }
+    isOwner = true;
+  } else {
+    isOwner = false;
+  }
+  document.getElementById("mode-label").innerText = (isOwner ? "Mode: Owner" : "Mode: Staff") + " • Prayagraj";
+  document.querySelectorAll(".owner-only").forEach(el => el.classList.toggle("hidden", !isOwner));
+}
+
+function showTab(name, btn) {
+  ["billing", "stock", "sales", "settings"].forEach(t => {
+    document.getElementById("tab-" + t).classList.toggle("hidden", t !== name);
+  });
+  document.querySelectorAll(".tab").forEach(b => b.classList.remove("active"));
+  if (btn) btn.classList.add("active");
+  if (name === "stock") renderStock();
+  if (name === "sales") renderSales();
+}
+
+function renderQuickItems() {
+  const box = document.getElementById("quick-items");
+  box.innerHTML = inventory.slice(0, 6).map(it =>
+    `<button class="slate" style="font-size:11px; padding:6px 8px;" onclick="addToCart('${it.code}')">${it.name} ₹${it.price}</button>`
+  ).join("");
+}
+
+function clearCart() {
+  cart = [];
+  activeReturnRef = null;
+  renderCart();
+}
+
+function loadBillForReturn(billCode) {
+  const cleanCode = billCode.trim().toUpperCase();
+  const oldBill = sales.find(s => s.billNo.toUpperCase() === cleanCode);
+  if (!oldBill) {
+    alert("Bill not found: " + cleanCode);
+    return false;
+  }
+  if (!oldBill.items || !oldBill.items.length) {
+    alert("No item details saved in " + cleanCode);
+    return false;
+  }
+  activeReturnRef = oldBill.billNo;
+  document.getElementById("cust-name").value = oldBill.cust !== "Walk-in" ? oldBill.cust : "";
+  cart = oldBill.items
+    .filter(it => it.qty > 0)
+    .map(it => ({
+      code: it.code,
+      name: it.name + " [RET]",
+      price: it.price,
+      qty: -Math.abs(it.qty),
+      isReturn: true
+    }));
+  renderCart();
+  alert("Loaded " + oldBill.billNo + " for Return/Exchange! Remove items NOT returned, or scan new items for exchange.");
+  return true;
+}
+
+function addByCode() {
+  const raw = document.getElementById("scan-input").value.trim();
+  if (!raw) return;
+  const q = raw.toLowerCase();
+
+  if (q.startsWith("bbf-")) {
+    if (loadBillForReturn(raw)) {
+      document.getElementById("scan-input").value = "";
+    }
+    return;
+  }
+
+  const found = inventory.find(i => i.code.toLowerCase() === q || i.name.toLowerCase().includes(q));
+  if (found) {
+    addToCart(found.code);
+    document.getElementById("scan-input").value = "";
+  } else {
+    alert("Item or Bill not found: " + raw);
+  }
+}
+
+function addToCart(code) {
+  const item = inventory.find(i => i.code === code);
+  if (!item) return;
+  const existing = cart.find(c => c.code === code && !c.isReturn);
+  if (existing) existing.qty += 1;
+  else cart.push({ code: item.code, name: item.name, price: item.price, qty: 1, isReturn: false });
+  renderCart();
+}
+
+function updateCartQty(idx, delta) {
+  cart[idx].qty += delta;
+  if (cart[idx].qty === 0) cart.splice(idx, 1);
+  if (!cart.some(c => c.qty < 0)) activeReturnRef = null;
+  renderCart();
+}
+
+function onPayModeChange() {
+  const pm = document.getElementById("pay-mode").value;
+  document.getElementById("split-box").classList.toggle("hidden", pm !== "SPLIT");
+  renderCart();
+}
+
+function getTotals() {
+  const sub = cart.reduce((s, c) => s + c.price * c.qty, 0);
+  const gstRate = parseFloat(document.getElementById("gst-mode").value || "0");
+  const gst = gstRate > 0 ? (sub * gstRate) / (100 + gstRate) : 0;
+  const grand = Math.round(sub);
+  return { sub, gst, grand };
+}
+
+function renderCart() {
+  const hasReturn = cart.some(c => c.qty < 0);
+  document.getElementById("return-tag").classList.toggle("hidden", !hasReturn);
+
+  const list = document.getElementById("cart-list");
+  if (!cart.length) {
+    list.innerHTML = `<small style="color:var(--muted);">Cart is empty</small>`;
+  } else {
+    list.innerHTML = cart.map((c, idx) => `
+      <div class="item-row">
+        <div>
+          <div style="font-weight:600; font-size:13px; color:${c.qty < 0 ? '#fca5a5' : '#f8fafc'};">${c.name}</div>
+          <small style="color:var(--muted);">₹${c.price} × ${c.qty} = ₹${c.price * c.qty}</small>
+        </div>
+        <div class="row">
+          <button class="slate" style="padding:4px 10px;" onclick="updateCartQty(${idx}, -1)">-</button>
+          <span>${c.qty}</span>
+          <button class="slate" style="padding:4px 10px;" onclick="updateCartQty(${idx}, 1)">+</button>
+        </div>
+      </div>
+    `).join("");
+  }
+
+  const { sub, gst, grand } = getTotals();
+  document.getElementById("sub-amt").innerText = "₹" + (sub - gst).toFixed(2);
+  document.getElementById("gst-amt").innerText = "₹" + gst.toFixed(2);
+  document.getElementById("grand-label").innerText = grand < 0 ? "REFUND PAYABLE:" : "GRAND TOTAL:";
+  document.getElementById("grand-amt").innerText = "₹" + grand.toFixed(2);
+
+  const pm = document.getElementById("pay-mode").value;
+  let qrAmount = 0;
+  if (grand > 0) {
+    if (pm === "UPI") {
+      qrAmount = grand;
+    } else if (pm === "SPLIT") {
+      const cashPart = parseFloat(document.getElementById("split-cash").value || "0");
+      qrAmount = Math.max(0, grand - cashPart);
+      document.getElementById("split-upi").value = qrAmount.toFixed(2);
+    }
+  }
+
+  updateReceiptPreview(sub - gst, gst, grand, pm, qrAmount, hasReturn);
+}
+
+function updateReceiptPreview(baseSub, gst, grand, pm, qrAmount, hasReturn) {
+  const billCode = "BBF-" + billSeq;
+  document.getElementById("rc-billno").innerText = billCode;
+  document.getElementById("rc-pay").innerText = pm;
+  document.getElementById("rc-title").innerText = hasReturn ? "RETURN / EXCHANGE SLIP" : "TAX INVOICE";
+  document.getElementById("rc-date").innerText = new Date().toLocaleString("en-IN", { dateStyle: "short", timeStyle: "short" });
+  document.getElementById("rc-cust").innerText = document.getElementById("cust-name").value.trim() || "Walk-in";
+  document.getElementById("rc-gstin").style.display = parseFloat(document.getElementById("gst-mode").value) > 0 ? "block" : "none";
+
+  if (typeof JsBarcode === "function") {
+    try {
+      JsBarcode("#bill-barcode-svg", billCode, {
+        format: "CODE128",
+        width: 1.4,
+        height: 28,
+        displayValue: false,
+        margin: 0
+      });
+    } catch (e) {}
+  }
+
+  document.getElementById("rc-items").innerHTML = cart.map(c =>
+    `<div class="rc-flex"><span>${c.name} (${c.qty}x${c.price})</span><span>₹${(c.qty * c.price).toFixed(2)}</span></div>`
+  ).join("");
+
+  document.getElementById("rc-sub").innerText = "₹" + baseSub.toFixed(2);
+  document.getElementById("rc-gst").innerText = "₹" + gst.toFixed(2);
+  document.getElementById("rc-grand-lbl").innerText = grand < 0 ? "REFUND AMOUNT:" : "GRAND TOTAL:";
+  document.getElementById("rc-grand").innerText = "₹" + grand.toFixed(2);
+
+  const qrBox = document.getElementById("qr-print-box");
+  const qrCanvas = document.getElementById("qr-canvas");
+  qrCanvas.innerHTML = "";
+
+  if ((pm === "UPI" || pm === "SPLIT") && qrAmount > 0) {
+    qrBox.classList.remove("hidden");
+    document.getElementById("qr-amt-label").innerText = "PAY EXACT: ₹" + qrAmount.toFixed(2);
+    const upiId = (settings.upiId || DEFAULT_UPI).trim();
+    const upiUri = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(MERCHANT_NAME)}&am=${qrAmount.toFixed(2)}&cu=INR`;
+    new QRCode(qrCanvas, {
+      text: upiUri,
+      width: 150,
+      height: 150,
+      correctLevel: QRCode.CorrectLevel.M
+    });
+  } else {
+    qrBox.classList.add("hidden");
+  }
+}
+
+/* Build ESC/POS Byte Array with Bill Barcode (Code128), Exact UPI QR & Cash Drawer Kick */
+function buildEscPosBytes(billNo, pm, grand, qrAmount, openDrawer) {
+  const bytes = [];
+  const pushStr = (s) => { for (let i = 0; i < s.length; i++) bytes.push(s.charCodeAt(i) & 0xff); };
+  const pushBytes = (arr) => arr.forEach(b => bytes.push(b & 0xff));
+
+  pushBytes([0x1B, 0x40]);
+  pushBytes([0x1B, 0x61, 0x01, 0x1B, 0x45, 0x01]);
+  pushStr("BBF - BIG BOY'S FASHION
+");
+  pushBytes([0x1B, 0x45, 0x00]);
+  pushStr("Chhota Baghada, Prayagraj, UP 211002
+");
+  pushStr("Mob: 7380792557
+");
+  pushStr("------------------------------------------
+");
+
+  pushBytes([0x1B, 0x61, 0x01]);
+  pushStr(`Bill: ${billNo}   |   Pay: ${pm}
+`);
+  const bcData = "{B" + billNo;
+  pushBytes([0x1D, 0x68, 0x30, 0x1D, 0x77, 0x02, 0x1D, 0x48, 0x00]);
+  pushBytes([0x1D, 0x6B, 0x49, bcData.length]);
+  pushStr(bcData);
+  pushStr("
+");
+
+  pushBytes([0x1B, 0x61, 0x00]);
+  pushStr(`Date: ${new Date().toLocaleString("en-IN")}
+`);
+  if (activeReturnRef) {
+    pushStr(`Return Ref: ${activeReturnRef}
+`);
+  }
+  pushStr("------------------------------------------
+");
+
+  cart.forEach(c => {
+    const lineTotal = (c.qty * c.price).toFixed(2);
+    pushStr(`${c.name.slice(0, 28)}
+`);
+    pushStr(`  ${c.qty} x ${c.price}               Rs.${lineTotal}
+`);
+  });
+
+  pushStr("------------------------------------------
+");
+  pushBytes([0x1B, 0x45, 0x01]);
+  const totalLabel = grand < 0 ? "REFUND AMOUNT:" : "GRAND TOTAL:  ";
+  pushStr(`${totalLabel}           Rs.${grand.toFixed(2)}
+`);
+  pushBytes([0x1B, 0x45, 0x00]);
+
+  if ((pm === "UPI" || pm === "SPLIT") && qrAmount > 0) {
+    const upiId = (settings.upiId || DEFAULT_UPI).trim();
+    const upiUri = `upi://pay?pa=${upiId}&pn=${encodeURIComponent(MERCHANT_NAME)}&am=${qrAmount.toFixed(2)}&cu=INR`;
+    pushBytes([0x1B, 0x61, 0x01]);
+    pushStr(`
+SCAN & PAY EXACT: Rs.${qrAmount.toFixed(2)}
+`);
+
+    const qrLen = upiUri.length + 3;
+    const pL = qrLen & 0xff;
+    const pH = (qrLen >> 8) & 0xff;
+    pushBytes([0x1D, 0x28, 0x6B, 0x04, 0x00, 0x31, 0x41, 0x32, 0x00]);
+    pushBytes([0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x43, 0x06]);
+    pushBytes([0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x45, 0x31]);
+    pushBytes([0x1D, 0x28, 0x6B, pL, pH, 0x31, 0x50, 0x30]);
+    pushStr(upiUri);
+    pushBytes([0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x51, 0x30]);
+    pushStr("
+");
+  }
+
+  pushBytes([0x1B, 0x61, 0x01]);
+  pushStr("
+Thank You! Visit Again
+
+
+
+");
+  pushBytes([0x1D, 0x56, 0x00]);
+
+  if (openDrawer) {
+    pushBytes([0x1B, 0x70, 0x00, 0x19, 0xFA]);
+  }
+
+  return btoa(String.fromCharCode.apply(null, bytes));
+}
+
+function sendToPrinter(base64EscPos) {
+  if (window.AndroidPOS) {
+    const mode = settings.printMode || "AUTO";
+    const ip = (settings.printerIp || "192.168.1.87").trim();
+
+    if ((mode === "WIFI" || mode === "AUTO") && typeof window.AndroidPOS.printTcpEscPosBase64 === "function") {
+      window.AndroidPOS.printTcpEscPosBase64(ip, 9100, base64EscPos);
+      return true;
+    }
+    if ((mode === "USB" || mode === "AUTO") && typeof window.AndroidPOS.printEscPosBase64 === "function") {
+      if (window.AndroidPOS.printEscPosBase64(base64EscPos)) return true;
+    }
+  }
+  window.print();
+  return false;
+}
+
+function openCashDrawerOnly() {
+  const kickB64 = btoa(String.fromCharCode(0x1B, 0x70, 0x00, 0x19, 0xFA));
+  if (window.AndroidPOS) {
+    const ip = (settings.printerIp || "192.168.1.87").trim();
+    if (typeof window.AndroidPOS.printTcpEscPosBase64 === "function") {
+      window.AndroidPOS.printTcpEscPosBase64(ip, 9100, kickB64);
+      return;
+    }
+    if (typeof window.AndroidPOS.printEscPosBase64 === "function") {
+      window.AndroidPOS.printEscPosBase64(kickB64);
+      return;
+    }
+  }
+  alert("Connect Thermal Printer (Wi-Fi 192.168.1.87 or USB OTG) first.");
+}
+
+function completeAndPrint() {
+  if (!cart.length) { alert("Please add items to cart first"); return; }
+  const { grand } = getTotals();
+  const pm = document.getElementById("pay-mode").value;
+  let qrAmount = 0;
+  let shouldOpenDrawer = false;
+
+  if (pm === "CASH") {
+    shouldOpenDrawer = true;
+  } else if (pm === "UPI" && grand > 0) {
+    qrAmount = grand;
+  } else if (pm === "SPLIT" && grand > 0) {
+    const cashPart = parseFloat(document.getElementById("split-cash").value || "0");
+    qrAmount = Math.max(0, grand - cashPart);
+    if (cashPart > 0) shouldOpenDrawer = true;
+  }
+
+  const billNo = "BBF-" + billSeq;
+  const escPosB64 = buildEscPosBytes(billNo, pm, grand, qrAmount, shouldOpenDrawer);
+  sendToPrinter(escPosB64);
+
+  cart.forEach(c => {
+    const st = inventory.find(i => i.code === c.code);
+    if (st) st.qty = Math.max(0, st.qty - c.qty);
+  });
+
+  sales.unshift({
+    billNo,
+    date: new Date().toLocaleString("en-IN"),
+    cust: document.getElementById("cust-name").value.trim() || "Walk-in",
+    pm,
+    grand,
+    items: JSON.parse(JSON.stringify(cart))
+  });
+  billSeq += 1;
+  activeReturnRef = null;
+  saveAll();
+  renderQuickItems();
+}
+
+function shareWhatsApp() {
+  if (!cart.length) { alert("Cart is empty"); return; }
+  const phone = document.getElementById("cust-phone").value.replace(/\D/g, "");
+  const { grand } = getTotals();
+  const pm = document.getElementById("pay-mode").value;
+  let msg = `*BBF - BIG BOY'S FASHION*
+Bill: BBF-${billSeq}
+`;
+  cart.forEach(c => { msg += `• ${c.name} x${c.qty} = ₹${c.price * c.qty}
+`; });
+  msg += `*Grand Total: ₹${grand.toFixed(2)}* (${pm})
+Thank you for shopping!`;
+  const url = phone.length >= 10
+    ? `https://wa.me/91${phone.slice(-10)}?text=${encodeURIComponent(msg)}`
+    : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+  window.open(url, "_blank");
+}
+
+function saveStockItem() {
+  const code = document.getElementById("stk-code").value.trim();
+  const name = document.getElementById("stk-name").value.trim();
+  const price = parseFloat(document.getElementById("stk-price").value || "0");
+  const qty = parseInt(document.getElementById("stk-qty").value || "0", 10);
+  if (!code || !name || price <= 0) { alert("Enter valid barcode, name & price"); return; }
+  const idx = inventory.findIndex(i => i.code === code);
+  if (idx >= 0) inventory[idx] = { code, name, price, qty };
+  else inventory.push({ code, name, price, qty });
+  saveAll();
+  renderStock();
+  renderQuickItems();
+  alert("Saved!");
+}
+
+function renderStock() {
+  document.getElementById("stock-list").innerHTML = inventory.map(i => `
+    <div class="item-row">
+      <div><strong>${i.name}</strong><br><small style="color:var(--muted);">Code: ${i.code} • ₹${i.price}</small></div>
+      <span class="badge">Stock: ${i.qty}</span>
+    </div>
+  `).join("");
+}
+
+function renderSales() {
+  const box = document.getElementById("sales-list");
+  if (!sales.length) { box.innerHTML = `<small style="color:var(--muted);">No bills yet</small>`; return; }
+  box.innerHTML = sales.map(s => `
+    <div class="item-row">
+      <div>
+        <strong>${s.billNo}</strong> (${s.cust})<br>
+        <small style="color:var(--muted);">${s.date}</small>
+      </div>
+      <div class="row">
+        <strong>₹${s.grand}</strong>
+        <span class="badge">${s.pm}</span>
+        <button class="red" style="padding:4px 8px; font-size:11px;" onclick="triggerReturnFromList('${s.billNo}')">Return</button>
+      </div>
+    </div>
+  `).join("");
+}
+
+function triggerReturnFromList(billNo) {
+  const billingTabBtn = document.querySelector(".tabs .tab");
+  showTab("billing", billingTabBtn);
+  loadBillForReturn(billNo);
+}
+
+function saveSettings() {
+  settings.printMode = document.getElementById("set-print-mode").value;
+  settings.printerIp = document.getElementById("set-printer-ip").value.trim() || "192.168.1.87";
+  settings.upiId = document.getElementById("set-upi-id").value.trim() || DEFAULT_UPI;
+  saveAll();
+  renderCart();
+}
+
+function startScanner(target) {
+  stopScanner();
+  document.getElementById("scanner-box-" + target).classList.remove("hidden");
+  html5Qr = new Html5Qrcode("reader-" + target);
+  html5Qr.start({ facingMode: "environment" }, { fps: 10, qrbox: 220 }, (txt) => {
+    stopScanner();
+    if (target === "billing") {
+      document.getElementById("scan-input").value = txt;
+      addByCode();
+    } else {
+      document.getElementById("stk-code").value = txt;
+    }
+  }).catch(() => alert("Camera permission denied or unavailable"));
+}
+
+function stopScanner() {
+  if (html5Qr) {
+    html5Qr.stop().catch(() => {});
+    html5Qr = null;
+  }
+  document.getElementById("scanner-box-billing").classList.add("hidden");
+  document.getElementById("scanner-box-stock").classList.add("hidden");
+}
+
+document.getElementById("set-print-mode").value = settings.printMode;
+document.getElementById("set-printer-ip").value = settings.printerIp;
+document.getElementById("set-upi-id").value = settings.upiId;
+renderQuickItems();
+renderCart();
+</script>
+</body>
+</html>
