@@ -10,6 +10,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
+import android.graphics.Color;
 import android.hardware.usb.UsbConstants;
 import android.hardware.usb.UsbDevice;
 import android.hardware.usb.UsbDeviceConnection;
@@ -24,6 +25,7 @@ import android.print.PrintAttributes;
 import android.print.PrintDocumentAdapter;
 import android.print.PrintManager;
 import android.util.Base64;
+import android.view.Window;
 import android.webkit.DownloadListener;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
@@ -34,10 +36,11 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.ScrollView;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
-import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import androidx.webkit.WebViewAssetLoader;
@@ -45,6 +48,8 @@ import androidx.webkit.WebViewAssetLoader;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.OutputStream;
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
@@ -52,7 +57,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 
-public class MainActivity extends AppCompatActivity {
+public class MainActivity extends Activity {
 
     private static final int REQ_PERMISSIONS = 101;
     private static final int REQ_FILE_CHOOSER = 102;
@@ -87,140 +92,153 @@ public class MainActivity extends AppCompatActivity {
     @SuppressLint({"SetJavaScriptEnabled", "UnspecifiedRegisterReceiverFlag"})
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        requestWindowFeature(Window.FEATURE_NO_TITLE);
         super.onCreate(savedInstanceState);
 
         try {
-            IntentFilter filter = new IntentFilter(ACTION_USB_PERMISSION);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                registerReceiver(usbReceiver, filter, Context.RECEIVER_EXPORTED);
-            } else {
-                registerReceiver(usbReceiver, filter);
-            }
-            isReceiverRegistered = true;
-        } catch (Exception ignored) {}
+            try {
+                IntentFilter filter = new IntentFilter(ACTION_USB_PERMISSION);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    registerReceiver(usbReceiver, filter, Context.RECEIVER_EXPORTED);
+                } else {
+                    registerReceiver(usbReceiver, filter);
+                }
+                isReceiverRegistered = true;
+            } catch (Exception ignored) {}
 
-        webView = new WebView(this);
-        setContentView(webView);
+            webView = new WebView(this);
+            setContentView(webView);
 
-        requestAllRuntimePermissions();
+            requestAllRuntimePermissions();
 
-        WebSettings ws = webView.getSettings();
-        ws.setJavaScriptEnabled(true);
-        ws.setDomStorageEnabled(true);
-        ws.setDatabaseEnabled(true);
-        ws.setAllowFileAccess(true);
-        ws.setAllowContentAccess(true);
-        ws.setMediaPlaybackRequiresUserGesture(false);
-        ws.setJavaScriptCanOpenWindowsAutomatically(true);
-        ws.setSupportMultipleWindows(false);
-        ws.setUseWideViewPort(true);
-        ws.setLoadWithOverviewMode(true);
-        ws.setBuiltInZoomControls(false);
+            WebSettings ws = webView.getSettings();
+            ws.setJavaScriptEnabled(true);
+            ws.setDomStorageEnabled(true);
+            ws.setDatabaseEnabled(true);
+            ws.setAllowFileAccess(true);
+            ws.setAllowContentAccess(true);
+            ws.setMediaPlaybackRequiresUserGesture(false);
+            ws.setJavaScriptCanOpenWindowsAutomatically(true);
+            ws.setSupportMultipleWindows(false);
+            ws.setUseWideViewPort(true);
+            ws.setLoadWithOverviewMode(true);
+            ws.setBuiltInZoomControls(false);
 
-        final WebViewAssetLoader assetLoader = new WebViewAssetLoader.Builder()
-                .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this))
-                .build();
+            final WebViewAssetLoader assetLoader = new WebViewAssetLoader.Builder()
+                    .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this))
+                    .build();
 
-        webView.addJavascriptInterface(new AndroidPOSBridge(), "AndroidPOS");
+            webView.addJavascriptInterface(new AndroidPOSBridge(), "AndroidPOS");
 
-        webView.setWebViewClient(new WebViewClient() {
-            @Override
-            public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-                return assetLoader.shouldInterceptRequest(request.getUrl());
-            }
+            webView.setWebViewClient(new WebViewClient() {
+                @Override
+                public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                    return assetLoader.shouldInterceptRequest(request.getUrl());
+                }
 
-            @Override
-            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                Uri url = request.getUrl();
-                String scheme = url.getScheme() != null ? url.getScheme() : "";
-                if (scheme.equals("https") && "appassets.androidplatform.net".equals(url.getHost())) {
+                @Override
+                public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                    Uri url = request.getUrl();
+                    String scheme = url.getScheme() != null ? url.getScheme() : "";
+                    if (scheme.equals("https") && "appassets.androidplatform.net".equals(url.getHost())) {
+                        return false;
+                    }
+                    if (scheme.equals("mailto") || scheme.equals("tel") || scheme.equals("whatsapp")
+                            || scheme.equals("upi") || url.toString().contains("wa.me")) {
+                        try {
+                            startActivity(new Intent(Intent.ACTION_VIEW, url));
+                        } catch (Exception e) {
+                            Toast.makeText(MainActivity.this, "App not found for link", Toast.LENGTH_SHORT).show();
+                        }
+                        return true;
+                    }
                     return false;
                 }
-                if (scheme.equals("mailto") || scheme.equals("tel") || scheme.equals("whatsapp")
-                        || scheme.equals("upi") || url.toString().contains("wa.me")) {
+            });
+
+            webView.setWebChromeClient(new WebChromeClient() {
+                @Override
+                public void onPermissionRequest(final PermissionRequest request) {
+                    runOnUiThread(() -> {
+                        if (ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.CAMERA)
+                                != PackageManager.PERMISSION_GRANTED) {
+                            pendingWebPermissionRequest = request;
+                            ActivityCompat.requestPermissions(
+                                    MainActivity.this,
+                                    new String[]{Manifest.permission.CAMERA},
+                                    REQ_PERMISSIONS
+                            );
+                        } else {
+                            request.grant(request.getResources());
+                        }
+                    });
+                }
+
+                @Override
+                public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> filePathCallback, FileChooserParams fileChooserParams) {
+                    if (MainActivity.this.filePathCallback != null) {
+                        MainActivity.this.filePathCallback.onReceiveValue(null);
+                    }
+                    MainActivity.this.filePathCallback = filePathCallback;
+
+                    Intent intent = fileChooserParams.createIntent();
                     try {
-                        startActivity(new Intent(Intent.ACTION_VIEW, url));
+                        startActivityForResult(intent, REQ_FILE_CHOOSER);
                     } catch (Exception e) {
-                        Toast.makeText(MainActivity.this, "App not found for link", Toast.LENGTH_SHORT).show();
+                        MainActivity.this.filePathCallback = null;
+                        Toast.makeText(MainActivity.this, "File/Camera chooser error", Toast.LENGTH_SHORT).show();
+                        return false;
                     }
                     return true;
                 }
-                return false;
-            }
-        });
+            });
 
-        webView.setWebChromeClient(new WebChromeClient() {
-            @Override
-            public void onPermissionRequest(final PermissionRequest request) {
-                runOnUiThread(() -> {
-                    if (ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.CAMERA)
-                            != PackageManager.PERMISSION_GRANTED) {
-                        pendingWebPermissionRequest = request;
-                        ActivityCompat.requestPermissions(
-                                MainActivity.this,
-                                new String[]{Manifest.permission.CAMERA},
-                                REQ_PERMISSIONS
-                        );
+            webView.setDownloadListener(new DownloadListener() {
+                @Override
+                public void onDownloadStart(String url, String userAgent, String contentDisposition, String mimeType, long contentLength) {
+                    if (url.startsWith("blob:")) {
+                        String js = "javascript:(function(){" +
+                                "fetch('" + url + "').then(r=>r.blob()).then(b=>{" +
+                                "var reader=new FileReader();" +
+                                "reader.onloadend=function(){" +
+                                "window.AndroidPOS.saveBase64File(reader.result, '" + (mimeType != null ? mimeType : "application/octet-stream") + "');" +
+                                "};" +
+                                "reader.readAsDataURL(b);" +
+                                "});" +
+                                "})()";
+                        webView.evaluateJavascript(js, null);
+                    } else if (url.startsWith("data:")) {
+                        saveDataUrlToDownloads(url, mimeType);
                     } else {
-                        request.grant(request.getResources());
-                    }
-                });
-            }
-
-            @Override
-            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> filePathCallback, FileChooserParams fileChooserParams) {
-                if (MainActivity.this.filePathCallback != null) {
-                    MainActivity.this.filePathCallback.onReceiveValue(null);
-                }
-                MainActivity.this.filePathCallback = filePathCallback;
-
-                Intent intent = fileChooserParams.createIntent();
-                try {
-                    startActivityForResult(intent, REQ_FILE_CHOOSER);
-                } catch (Exception e) {
-                    MainActivity.this.filePathCallback = null;
-                    Toast.makeText(MainActivity.this, "File/Camera chooser error", Toast.LENGTH_SHORT).show();
-                    return false;
-                }
-                return true;
-            }
-        });
-
-        webView.setDownloadListener(new DownloadListener() {
-            @Override
-            public void onDownloadStart(String url, String userAgent, String contentDisposition, String mimeType, long contentLength) {
-                if (url.startsWith("blob:")) {
-                    String js = "javascript:(function(){" +
-                            "fetch('" + url + "').then(r=>r.blob()).then(b=>{" +
-                            "var reader=new FileReader();" +
-                            "reader.onloadend=function(){" +
-                            "window.AndroidPOS.saveBase64File(reader.result, '" + (mimeType != null ? mimeType : "application/octet-stream") + "');" +
-                            "};" +
-                            "reader.readAsDataURL(b);" +
-                            "});" +
-                            "})()";
-                    webView.evaluateJavascript(js, null);
-                } else if (url.startsWith("data:")) {
-                    saveDataUrlToDownloads(url, mimeType);
-                } else {
-                    try {
-                        DownloadManager.Request req = new DownloadManager.Request(Uri.parse(url));
-                        String fileName = URLUtil.guessFileName(url, contentDisposition, mimeType);
-                        req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-                        req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName);
-                        DownloadManager dm = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
-                        if (dm != null) {
-                            dm.enqueue(req);
-                            Toast.makeText(MainActivity.this, "Downloading: " + fileName, Toast.LENGTH_SHORT).show();
+                        try {
+                            DownloadManager.Request req = new DownloadManager.Request(Uri.parse(url));
+                            String fileName = URLUtil.guessFileName(url, contentDisposition, mimeType);
+                            req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                            req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName);
+                            DownloadManager dm = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+                            if (dm != null) {
+                                dm.enqueue(req);
+                                Toast.makeText(MainActivity.this, "Downloading: " + fileName, Toast.LENGTH_SHORT).show();
+                            }
+                        } catch (Exception e) {
+                            Toast.makeText(MainActivity.this, "Download failed", Toast.LENGTH_SHORT).show();
                         }
-                    } catch (Exception e) {
-                        Toast.makeText(MainActivity.this, "Download failed", Toast.LENGTH_SHORT).show();
                     }
                 }
-            }
-        });
+            });
 
-        webView.loadUrl("https://appassets.androidplatform.net/assets/index.html");
+            webView.loadUrl("https://appassets.androidplatform.net/assets/index.html");
+        } catch (Throwable t) {
+            StringWriter sw = new StringWriter();
+            t.printStackTrace(new PrintWriter(sw));
+            ScrollView scroll = new ScrollView(this);
+            TextView tv = new TextView(this);
+            tv.setText("BBF POS Startup Error:\n\n" + sw.toString());
+            tv.setTextColor(Color.RED);
+            tv.setPadding(32, 32, 32, 32);
+            scroll.addView(tv);
+            setContentView(scroll);
+        }
     }
 
     private UsbDevice findConnectedUsbPrinter(UsbManager usbManager) {
@@ -420,46 +438,4 @@ public class MainActivity extends AppCompatActivity {
     public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == REQ_PERMISSIONS && pendingWebPermissionRequest != null) {
-            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-                pendingWebPermissionRequest.grant(pendingWebPermissionRequest.getResources());
-            } else {
-                pendingWebPermissionRequest.deny();
-            }
-            pendingWebPermissionRequest = null;
-        }
-    }
-
-    @Override
-    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == REQ_FILE_CHOOSER) {
-            if (filePathCallback == null) return;
-            Uri[] results = null;
-            if (resultCode == Activity.RESULT_OK && data != null && data.getData() != null) {
-                results = new Uri[]{data.getData()};
-            }
-            filePathCallback.onReceiveValue(results);
-            filePathCallback = null;
-        }
-    }
-
-    @Override
-    protected void onDestroy() {
-        super.onDestroy();
-        if (isReceiverRegistered) {
-            try {
-                unregisterReceiver(usbReceiver);
-            } catch (Exception ignored) {}
-            isReceiverRegistered = false;
-        }
-    }
-
-    @Override
-    public void onBackPressed() {
-        if (webView != null && webView.canGoBack()) {
-            webView.goBack();
-        } else {
-            super.onBackPressed();
-        }
-    }
-}
+            if (grantResults.length > 0 && grantRes
